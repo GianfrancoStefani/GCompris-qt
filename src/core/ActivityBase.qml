@@ -312,6 +312,14 @@ Item {
                         'final_level': currentLevel
                     });
                 }
+                if (typeof workstationManager !== 'undefined' && workstationManager && workstationManager.activeStepId && workstationManager.activeStepId.length > 0) {
+                    var stepAssignmentId = workstationManager.activeAssignmentId;
+                    var stepId = workstationManager.activeStepId;
+                    workstationManager.recordStepProgress(stepAssignmentId, stepId, "completed", 100, 30);
+                    if (typeof syncAgent !== 'undefined' && syncAgent) {
+                        syncAgent.triggerSyncNow();
+                    }
+                }
             }
         } else {
             isManualLevelChange = false;

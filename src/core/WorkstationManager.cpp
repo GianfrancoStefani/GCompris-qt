@@ -169,17 +169,45 @@ void WorkstationManager::setLockedNavigation(bool locked)
     }
 }
 
+void WorkstationManager::setActiveAssignmentId(const QString &id)
+{
+    QMutexLocker locker(&m_mutex);
+    if (m_activeAssignmentId != id) {
+        m_activeAssignmentId = id;
+        Q_EMIT activeAssignmentChanged();
+    }
+}
+
+void WorkstationManager::setActiveStepId(const QString &id)
+{
+    QMutexLocker locker(&m_mutex);
+    if (m_activeStepId != id) {
+        m_activeStepId = id;
+        Q_EMIT activeStepChanged();
+    }
+}
+
 void WorkstationManager::initialize()
 {
     QMutexLocker locker(&m_mutex);
 
     // Listen for unauthorized/revoked signals from SyncAgent
     connect(SyncAgent::getInstance(), &SyncAgent::workstationUnauthorized, this, &WorkstationManager::onWorkstationUnauthorized, Qt::UniqueConnection);
+    // Listen for sync batch completions to drain pending progression
+    connect(SyncAgent::getInstance(), &SyncAgent::syncBatchCompleted, this, &WorkstationManager::onSyncBatchCompleted, Qt::UniqueConnection);
 
     loadConfiguration();
     loadCachedProfiles();
 
     QByteArray envLearner = qgetenv("KIDS4EDU_LEARNER_ID");
+    QByteArray envAssign = qgetenv("KIDS4EDU_ASSIGNMENT_ID");
+    QByteArray envStep = qgetenv("KIDS4EDU_STEP_ID");
+    if (!envAssign.isEmpty()) {
+        m_activeAssignmentId = QString::fromUtf8(envAssign);
+    }
+    if (!envStep.isEmpty()) {
+        m_activeStepId = QString::fromUtf8(envStep);
+    }
 
     if (m_isEnrolled) {
         qDebug() << "Kids4Edu: Workstation enrolled:" << m_workstationName << "Org:" << m_organizationId;
@@ -192,6 +220,7 @@ void WorkstationManager::initialize()
             TelemetryManager::getInstance()->switchLearner(m_currentLearnerId, m_organizationId);
         }
         fetchProfiles();
+        drainPendingProgress();
     } else {
         qDebug() << "Kids4Edu: Workstation is not enrolled yet.";
         // Check environment variable fallback for automated tests
@@ -218,6 +247,7 @@ void WorkstationManager::initialize()
                 TelemetryManager::getInstance()->switchLearner(m_currentLearnerId, m_organizationId);
             }
             Q_EMIT enrollmentChanged();
+            drainPendingProgress();
         }
     }
 }
@@ -1280,12 +1310,151 @@ void WorkstationManager::onStudentDeskReplyFinished(QNetworkReply *reply)
     Q_EMIT studentDeskChanged();
 }
 
+QString WorkstationManager::getPendingProgressFilePath() const
+{
+    QString dataDir;
+    QByteArray envDataDir = qgetenv("KIDS4EDU_DATA_DIR");
+    if (!envDataDir.isEmpty()) {
+        dataDir = QString::fromUtf8(envDataDir);
+    } else {
+        dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        if (dataDir.isEmpty()) {
+            dataDir = QDir::homePath() + QStringLiteral("/.kids4edu");
+        }
+    }
+    QDir().mkpath(dataDir);
+    return dataDir + QStringLiteral("/pending_step_progress.json");
+}
+
+void WorkstationManager::savePendingProgress(const QString &assignmentId, const QString &stepId, const QString &status, int score, int durationSeconds)
+{
+    QString filePath = getPendingProgressFilePath();
+    QJsonObject root;
+    QFile readFile(filePath);
+    if (readFile.open(QIODevice::ReadOnly)) {
+        QJsonDocument doc = QJsonDocument::fromJson(readFile.readAll());
+        if (doc.isObject()) {
+            root = doc.object();
+        }
+        readFile.close();
+    }
+
+    QJsonObject entry;
+    entry[QStringLiteral("assignment_id")] = assignmentId;
+    entry[QStringLiteral("step_id")] = stepId;
+    entry[QStringLiteral("status")] = status;
+    entry[QStringLiteral("score")] = score;
+    entry[QStringLiteral("duration_seconds")] = durationSeconds;
+    entry[QStringLiteral("created_at")] = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+
+    root[stepId] = entry;
+
+    QFile writeFile(filePath);
+    if (writeFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        writeFile.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+        writeFile.close();
+        QFile::setPermissions(filePath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    }
+}
+
+void WorkstationManager::removePendingProgress(const QString &stepId)
+{
+    QString filePath = getPendingProgressFilePath();
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return;
+    }
+    QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+    file.close();
+    if (!doc.isObject()) {
+        return;
+    }
+    QJsonObject root = doc.object();
+    if (root.contains(stepId)) {
+        root.remove(stepId);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+            file.close();
+            QFile::setPermissions(filePath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        }
+    }
+}
+
+void WorkstationManager::drainPendingProgress()
+{
+    QMutexLocker locker(&m_mutex);
+    if (!m_isEnrolled || m_apiToken.isEmpty() || m_currentLearnerId.isEmpty() || m_currentLearnerId == QStringLiteral("anonymous")) {
+        return;
+    }
+
+    QString filePath = getPendingProgressFilePath();
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return;
+    }
+    QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+    file.close();
+    if (!doc.isObject()) {
+        return;
+    }
+
+    QJsonObject root = doc.object();
+    if (root.isEmpty()) {
+        return;
+    }
+
+    qDebug() << "Kids4Edu: Draining" << root.size() << "pending step progress items";
+    for (auto it = root.begin(); it != root.end(); ++it) {
+        QJsonObject entry = it.value().toObject();
+        QString assignId = entry.value(QStringLiteral("assignment_id")).toString();
+        QString stepId = entry.value(QStringLiteral("step_id")).toString();
+        QString status = entry.value(QStringLiteral("status")).toString();
+        int score = entry.value(QStringLiteral("score")).toInt(0);
+        int duration = entry.value(QStringLiteral("duration_seconds")).toInt(0);
+
+        QString basePath = m_backendUrl;
+        while (basePath.endsWith(QLatin1Char('/'))) {
+            basePath.chop(1);
+        }
+        QUrl url(basePath + QStringLiteral("/v1/organizations/%1/learning-desks/progress?learner_id=%2")
+                 .arg(m_organizationId, m_currentLearnerId));
+        QNetworkRequest request(url);
+        request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        request.setRawHeader("Authorization", QStringLiteral("Bearer %1").arg(m_apiToken).toUtf8());
+
+        QJsonObject payload;
+        payload[QStringLiteral("assignment_id")] = assignId;
+        payload[QStringLiteral("step_id")] = stepId;
+        payload[QStringLiteral("status")] = status;
+        payload[QStringLiteral("score")] = score;
+        payload[QStringLiteral("duration_seconds")] = duration;
+
+        QNetworkReply *reply = m_networkManager->post(request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+        connect(reply, &QNetworkReply::finished, this, [this, reply, stepId, status]() {
+            onRecordProgressReplyFinished(reply, stepId, status);
+        });
+    }
+}
+
+void WorkstationManager::onSyncBatchCompleted(int accepted, int duplicates, int conflicts)
+{
+    Q_UNUSED(duplicates);
+    Q_UNUSED(conflicts);
+    if (accepted > 0) {
+        qDebug() << "Kids4Edu: SyncAgent batch completed (" << accepted << "accepted), draining pending progress";
+        drainPendingProgress();
+    }
+}
+
 void WorkstationManager::recordStepProgress(const QString &assignmentId, const QString &stepId, const QString &status, int score, int durationSeconds)
 {
     QMutexLocker locker(&m_mutex);
     if (!m_isEnrolled || m_apiToken.isEmpty() || m_currentLearnerId.isEmpty() || m_currentLearnerId == QStringLiteral("anonymous")) {
         return;
     }
+
+    // Persist immediately in pending queue for offline safety
+    savePendingProgress(assignmentId, stepId, status, score, durationSeconds);
 
     QString basePath = m_backendUrl;
     while (basePath.endsWith(QLatin1Char('/'))) {
@@ -1317,8 +1486,18 @@ void WorkstationManager::onRecordProgressReplyFinished(QNetworkReply *reply, con
 
     int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (reply->error() != QNetworkReply::NoError || statusCode != 200) {
-        qWarning() << "Kids4Edu: Failed to record step progress for" << stepId << ":" << reply->errorString();
+        qWarning() << "Kids4Edu: Failed to record step progress for" << stepId << ":" << reply->errorString() << "(HTTP" << statusCode << ") - kept in pending queue";
         return;
+    }
+
+    // Success: remove from pending queue
+    removePendingProgress(stepId);
+
+    if (m_activeStepId == stepId) {
+        m_activeStepId.clear();
+        m_activeAssignmentId.clear();
+        Q_EMIT activeStepChanged();
+        Q_EMIT activeAssignmentChanged();
     }
 
     Q_EMIT stepProgressRecorded(stepId, status);

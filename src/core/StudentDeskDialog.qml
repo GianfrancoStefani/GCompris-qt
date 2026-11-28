@@ -249,6 +249,8 @@ Rectangle {
                 model: (deskData && deskData.assigned_paths) ? deskData.assigned_paths : []
 
                 Rectangle {
+                    id: pathCardItem
+                    property var pathInfo: modelData
                     Layout.fillWidth: true
                     Layout.preferredHeight: pathCol.implicitHeight + 32 * ApplicationInfo.ratio
                     radius: 14 * ApplicationInfo.ratio
@@ -401,13 +403,17 @@ Rectangle {
                                                 font.bold: true
                                             }
                                             onClicked: {
+                                                var assignId = pathCardItem.pathInfo ? pathCardItem.pathInfo.assignment_id : "";
+                                                var stepId = modelData.step_id;
+                                                workstationManager.activeAssignmentId = assignId;
+                                                workstationManager.activeStepId = stepId;
                                                 studentDeskDialog.visible = false;
                                                 studentDeskDialog.activityLaunchRequested(
                                                     modelData.activity_id,
                                                     modelData.required_level_min || 1,
                                                     {
-                                                        "assignment_id": parent.parent.parent.parent.parent.modelData.assignment_id,
-                                                        "step_id": modelData.step_id,
+                                                        "assignment_id": assignId,
+                                                        "step_id": stepId,
                                                         "completion_criteria": modelData.completion_criteria
                                                     }
                                                 );

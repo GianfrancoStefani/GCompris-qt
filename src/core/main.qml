@@ -922,6 +922,10 @@ Window {
                 }
                 if (isConfinedToDesk) {
                     studentDeskDialog.visible = true;
+                    if (typeof syncAgent !== 'undefined' && syncAgent) {
+                        syncAgent.triggerSyncNow();
+                    }
+                    workstationManager.drainPendingProgress();
                     workstationManager.fetchStudentDesk();
                 }
             }
@@ -946,6 +950,14 @@ Window {
             studentDeskDialog.visible = false;
             isConfinedToDesk = true;
             activeDeskStepContext = stepContext;
+            if (stepContext) {
+                if (stepContext.assignment_id) {
+                    workstationManager.activeAssignmentId = stepContext.assignment_id;
+                }
+                if (stepContext.step_id) {
+                    workstationManager.activeStepId = stepContext.step_id;
+                }
+            }
 
             if (pageView.currentItem && pageView.currentItem.startActivity) {
                 pageView.currentItem.startActivity(activityId, level);
@@ -967,7 +979,7 @@ Window {
     Connections {
         target: workstationManager
         function onLoginSucceeded(learnerId, displayName) {
-            if (learnerId !== "anonymous") {
+            if (learnerId !== "anonymous" && ActivityInfoTree.startingActivity === "") {
                 studentDeskDialog.visible = true;
                 workstationManager.fetchStudentDesk();
             } else {

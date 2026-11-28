@@ -49,6 +49,8 @@ class WorkstationManager : public QObject
     Q_PROPERTY(QJsonObject studentDeskData READ getStudentDeskData NOTIFY studentDeskChanged)
     Q_PROPERTY(bool isClassroomMode READ isClassroomMode WRITE setClassroomMode NOTIFY classroomModeChanged)
     Q_PROPERTY(bool isLockedNavigation READ isLockedNavigation WRITE setLockedNavigation NOTIFY lockedNavigationChanged)
+    Q_PROPERTY(QString activeAssignmentId READ activeAssignmentId WRITE setActiveAssignmentId NOTIFY activeAssignmentChanged)
+    Q_PROPERTY(QString activeStepId READ activeStepId WRITE setActiveStepId NOTIFY activeStepChanged)
 
 public:
     static WorkstationManager* getInstance();
@@ -86,6 +88,11 @@ public:
     void setLockedNavigation(bool locked);
     QJsonObject getStudentDeskData() const { return m_studentDeskData; }
 
+    QString activeAssignmentId() const { return m_activeAssignmentId; }
+    void setActiveAssignmentId(const QString &id);
+    QString activeStepId() const { return m_activeStepId; }
+    void setActiveStepId(const QString &id);
+
     void initialize();
 
     Q_INVOKABLE void enroll(const QString &backendUrl, const QString &enrollmentToken, const QString &workstationName);
@@ -111,6 +118,7 @@ public:
     // Phase 3A.2: Native Learning Desk & Progress Tracking
     Q_INVOKABLE void fetchStudentDesk();
     Q_INVOKABLE void recordStepProgress(const QString &assignmentId, const QString &stepId, const QString &status, int score = 0, int durationSeconds = 0);
+    Q_INVOKABLE void drainPendingProgress();
 
 Q_SIGNALS:
     void enrollmentChanged();
@@ -125,6 +133,8 @@ Q_SIGNALS:
     void assistanceStatusChanged();
     void sessionPauseChanged();
     void observationChanged();
+    void activeAssignmentChanged();
+    void activeStepChanged();
     void commandReceived(const QString &command, const QJsonObject &payload);
     void enrollmentSucceeded(const QString &workstationName);
     void enrollmentFailed(const QString &errorMessage);
@@ -147,6 +157,7 @@ private Q_SLOTS:
     void onObservationTimerTick();
     void onStudentDeskReplyFinished(QNetworkReply *reply);
     void onRecordProgressReplyFinished(QNetworkReply *reply, const QString &stepId, const QString &status);
+    void onSyncBatchCompleted(int accepted, int duplicates, int conflicts);
 
     friend class WorkstationManagerTest;
 
@@ -156,6 +167,9 @@ private:
     QString getConfigFilePath() const;
     QString getCacheFilePath() const;
     QString getDeskCacheFilePath(const QString &learnerId) const;
+    QString getPendingProgressFilePath() const;
+    void savePendingProgress(const QString &assignmentId, const QString &stepId, const QString &status, int score, int durationSeconds);
+    void removePendingProgress(const QString &stepId);
     void loadConfiguration();
     void saveConfiguration();
     void loadCachedProfiles();
@@ -195,6 +209,8 @@ private:
     QString m_observationStreamToken;
     QString m_appliedCommandId;
     QString m_appliedCommand;
+    QString m_activeAssignmentId;
+    QString m_activeStepId;
 
     QQuickWindow *m_window;
     QTimer *m_observationTimer;
