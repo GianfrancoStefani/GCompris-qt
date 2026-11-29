@@ -11,6 +11,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -806,9 +807,13 @@ void WorkstationManager::logoutLearner()
     QMutexLocker locker(&m_mutex);
     m_currentLearnerId = QStringLiteral("anonymous");
     m_currentLearnerName = QStringLiteral("Ospite");
+    m_activeAssignmentId.clear();
+    m_activeStepId.clear();
     m_studentDeskData = QJsonObject();
     TelemetryManager::getInstance()->switchLearner(m_currentLearnerId, m_organizationId);
     Q_EMIT learnerChanged();
+    Q_EMIT activeAssignmentChanged();
+    Q_EMIT activeStepChanged();
     Q_EMIT studentDeskChanged();
 }
 
@@ -1340,6 +1345,8 @@ void WorkstationManager::savePendingProgress(const QString &assignmentId, const 
     }
 
     QJsonObject entry;
+    entry[QStringLiteral("organization_id")] = m_organizationId;
+    entry[QStringLiteral("learner_id")] = m_currentLearnerId;
     entry[QStringLiteral("assignment_id")] = assignmentId;
     entry[QStringLiteral("step_id")] = stepId;
     entry[QStringLiteral("status")] = status;
@@ -1349,11 +1356,12 @@ void WorkstationManager::savePendingProgress(const QString &assignmentId, const 
 
     root[stepId] = entry;
 
-    QFile writeFile(filePath);
-    if (writeFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        writeFile.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-        writeFile.close();
-        QFile::setPermissions(filePath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    QSaveFile saveFile(filePath);
+    if (saveFile.open(QIODevice::WriteOnly)) {
+        saveFile.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+        if (saveFile.commit()) {
+            QFile::setPermissions(filePath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        }
     }
 }
 
@@ -1372,10 +1380,12 @@ void WorkstationManager::removePendingProgress(const QString &stepId)
     QJsonObject root = doc.object();
     if (root.contains(stepId)) {
         root.remove(stepId);
-        if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-            file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-            file.close();
-            QFile::setPermissions(filePath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        QSaveFile saveFile(filePath);
+        if (saveFile.open(QIODevice::WriteOnly)) {
+            saveFile.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+            if (saveFile.commit()) {
+                QFile::setPermissions(filePath, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+            }
         }
     }
 }
@@ -1403,9 +1413,20 @@ void WorkstationManager::drainPendingProgress()
         return;
     }
 
-    qDebug() << "Kids4Edu: Draining" << root.size() << "pending step progress items";
+    qDebug() << "Kids4Edu: Checking" << root.size() << "pending step progress items for learner" << m_currentLearnerId;
     for (auto it = root.begin(); it != root.end(); ++it) {
         QJsonObject entry = it.value().toObject();
+        QString orgId = entry.value(QStringLiteral("organization_id")).toString();
+        QString learnerId = entry.value(QStringLiteral("learner_id")).toString();
+
+        // Enforce strict tenant and learner isolation: do not drain records belonging to another student
+        if (!orgId.isEmpty() && orgId != m_organizationId) {
+            continue;
+        }
+        if (!learnerId.isEmpty() && learnerId != m_currentLearnerId) {
+            continue;
+        }
+
         QString assignId = entry.value(QStringLiteral("assignment_id")).toString();
         QString stepId = entry.value(QStringLiteral("step_id")).toString();
         QString status = entry.value(QStringLiteral("status")).toString();
@@ -1438,10 +1459,9 @@ void WorkstationManager::drainPendingProgress()
 
 void WorkstationManager::onSyncBatchCompleted(int accepted, int duplicates, int conflicts)
 {
-    Q_UNUSED(duplicates);
     Q_UNUSED(conflicts);
-    if (accepted > 0) {
-        qDebug() << "Kids4Edu: SyncAgent batch completed (" << accepted << "accepted), draining pending progress";
+    if (accepted > 0 || duplicates > 0) {
+        qDebug() << "Kids4Edu: SyncAgent batch completed (" << accepted << "accepted," << duplicates << "duplicates), draining pending progress";
         drainPendingProgress();
     }
 }

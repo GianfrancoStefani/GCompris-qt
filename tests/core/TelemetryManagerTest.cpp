@@ -27,6 +27,11 @@ private Q_SLOTS:
 
 void TelemetryManagerTest::initTestCase()
 {
+    QString dbDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QFile::remove(dbDir + QStringLiteral("/telemetry_offline.sqlite"));
+    QFile::remove(dbDir + QStringLiteral("/telemetry_offline.sqlite-wal"));
+    QFile::remove(dbDir + QStringLiteral("/telemetry_offline.sqlite-shm"));
+
     TelemetryManager *tm = TelemetryManager::getInstance();
     QVERIFY(tm != nullptr);
 }
