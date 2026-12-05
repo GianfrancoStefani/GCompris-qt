@@ -14,8 +14,6 @@
 #include <QCoreApplication>
 #include <QDebug>
 
-#include <QtCore/private/qandroidextras_p.h>
-
 bool ApplicationInfo::requestAudioFocus() const
 {
     qDebug() << "requestAudioFocus";

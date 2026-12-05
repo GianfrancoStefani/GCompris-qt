@@ -130,9 +130,9 @@ find_package(${QT_MAJOR} ${QT_REQUIRED_VERSION} OPTIONAL_COMPONENTS QuickControl
 
 # Needed for android internal paths
 if(ANDROID)
-  find_package(${QT_MAJOR} ${QT_REQUIRED_VERSION} COMPONENTS CorePrivate QmlCore)
-  set_package_properties(${QT_MAJOR}CorePrivate PROPERTIES TYPE REQUIRED)
+  find_package(${QT_MAJOR} ${QT_REQUIRED_VERSION} COMPONENTS QmlCore)
   set_package_properties(${QT_MAJOR}QmlCore PROPERTIES TYPE REQUIRED)
+  find_package(${QT_MAJOR} ${QT_REQUIRED_VERSION} OPTIONAL_COMPONENTS CorePrivate)
 endif()
 
 # Set Qt policy, introduced in Qt6.8
