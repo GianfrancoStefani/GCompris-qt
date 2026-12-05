@@ -148,6 +148,9 @@ target_link_libraries(${GCOMPRIS_EXECUTABLE_NAME} PRIVATE gcompris_core ${used_q
 
 if (EMSCRIPTEN)
   target_link_libraries(${GCOMPRIS_EXECUTABLE_NAME} PRIVATE ${QT_MAJOR}::qtqmlcoreplugin)
+  if(QT_VERSION VERSION_LESS "6.9.0")
+    target_link_libraries(${GCOMPRIS_EXECUTABLE_NAME} PRIVATE ${QT_MAJOR}::ChartsQml ${QT_MAJOR}::qtchartsqml2)
+  endif()
   target_link_options(${GCOMPRIS_EXECUTABLE_NAME} PRIVATE
     "-sINITIAL_MEMORY=134217728"
     "-sALLOW_MEMORY_GROWTH=1"

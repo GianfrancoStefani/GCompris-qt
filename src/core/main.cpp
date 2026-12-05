@@ -18,6 +18,9 @@
 #ifdef Q_OS_WASM
 #include <QtQml/QQmlExtensionPlugin>
 Q_IMPORT_QML_PLUGIN(QtQmlCorePlugin)
+#if QT_VERSION < QT_VERSION_CHECK(6, 9, 0)
+Q_IMPORT_QML_PLUGIN(QtChartsQml2Plugin)
+#endif
 #endif
 #include <QStandardPaths>
 #include <QObject>
