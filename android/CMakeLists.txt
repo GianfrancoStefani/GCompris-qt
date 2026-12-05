@@ -6,7 +6,10 @@
 #android build
 # copied/inspired from stellarium project (http://www.stellarium.org/wiki/index.php/Building_for_Android)
 
-list(APPEND JAVA_SRCS "src/net/gcompris/GComprisActivity.java")
+list(APPEND JAVA_SRCS
+  "src/net/gcompris/GComprisActivity.java"
+  "src/net/gcompris/AndroidSecureStorage.java"
+)
 
 foreach(JavaSource ${JAVA_SRCS})
   add_custom_command(

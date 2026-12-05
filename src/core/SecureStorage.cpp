@@ -20,6 +20,9 @@
 #elif defined(Q_OS_WIN)
 #include <windows.h>
 #include <wincred.h>
+#elif defined(Q_OS_ANDROID)
+#include <QCoreApplication>
+#include <QJniObject>
 #endif
 
 static QMap<QString, QString> s_sessionSecrets;
@@ -47,6 +50,8 @@ bool SecureStorage::isNativeKeyringAvailable()
     return true;
 #elif defined(Q_OS_WIN)
     return true;
+#elif defined(Q_OS_ANDROID)
+    return isAndroidKeystoreAvailable();
 #else
     // On Linux without DBus Secret Service or in containerized headless testing,
     // fallback gracefully to fail-closed session-only storage.
@@ -69,6 +74,8 @@ bool SecureStorage::storeSecret(const QString &service, const QString &account, 
     return storeKeychainSecret(service, account, secret);
 #elif defined(Q_OS_WIN)
     return storeWindowsCredSecret(service, account, secret);
+#elif defined(Q_OS_ANDROID)
+    return storeAndroidKeystoreSecret(service, account, secret);
 #else
     // Fail-closed to in-memory session secret (no plaintext on disk)
     setSessionSecret(service, account, secret);
@@ -92,6 +99,8 @@ QString SecureStorage::getSecret(const QString &service, const QString &account)
     return getKeychainSecret(service, account);
 #elif defined(Q_OS_WIN)
     return getWindowsCredSecret(service, account);
+#elif defined(Q_OS_ANDROID)
+    return getAndroidKeystoreSecret(service, account);
 #else
     QMutexLocker locker(&s_sessionMutex);
     QString entryKey = service + QStringLiteral(":") + account;
@@ -115,6 +124,8 @@ bool SecureStorage::deleteSecret(const QString &service, const QString &account)
     return deleteKeychainSecret(service, account);
 #elif defined(Q_OS_WIN)
     return deleteWindowsCredSecret(service, account);
+#elif defined(Q_OS_ANDROID)
+    return deleteAndroidKeystoreSecret(service, account);
 #else
     return true;
 #endif
@@ -259,5 +270,67 @@ bool SecureStorage::deleteWindowsCredSecret(const QString &service, const QStrin
     QString targetName = QStringLiteral("Kids4Edu:") + service + QStringLiteral(":") + account;
     std::wstring wTarget = targetName.toStdWString();
     return CredDeleteW(wTarget.c_str(), CRED_TYPE_GENERIC, 0) == TRUE;
+}
+#elif defined(Q_OS_ANDROID)
+bool SecureStorage::isAndroidKeystoreAvailable()
+{
+    QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    if (!ctx.isValid()) {
+        return false;
+    }
+    return QJniObject::callStaticMethod<jboolean>(
+        "net/gcompris/AndroidSecureStorage",
+        "isAvailable",
+        "(Landroid/content/Context;)Z",
+        ctx.object<jobject>()) == JNI_TRUE;
+}
+
+bool SecureStorage::storeAndroidKeystoreSecret(const QString &service, const QString &account, const QString &secret)
+{
+    QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    if (!ctx.isValid()) {
+        return false;
+    }
+    jboolean ok = QJniObject::callStaticMethod<jboolean>(
+        "net/gcompris/AndroidSecureStorage",
+        "storeSecret",
+        "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",
+        ctx.object<jobject>(),
+        QJniObject::fromString(service).object<jstring>(),
+        QJniObject::fromString(account).object<jstring>(),
+        QJniObject::fromString(secret).object<jstring>());
+    return ok == JNI_TRUE;
+}
+
+QString SecureStorage::getAndroidKeystoreSecret(const QString &service, const QString &account)
+{
+    QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    if (!ctx.isValid()) {
+        return QString();
+    }
+    QJniObject res = QJniObject::callStaticMethod<jstring>(
+        "net/gcompris/AndroidSecureStorage",
+        "getSecret",
+        "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+        ctx.object<jobject>(),
+        QJniObject::fromString(service).object<jstring>(),
+        QJniObject::fromString(account).object<jstring>());
+    return res.isValid() ? res.toString() : QString();
+}
+
+bool SecureStorage::deleteAndroidKeystoreSecret(const QString &service, const QString &account)
+{
+    QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    if (!ctx.isValid()) {
+        return false;
+    }
+    jboolean ok = QJniObject::callStaticMethod<jboolean>(
+        "net/gcompris/AndroidSecureStorage",
+        "deleteSecret",
+        "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Z",
+        ctx.object<jobject>(),
+        QJniObject::fromString(service).object<jstring>(),
+        QJniObject::fromString(account).object<jstring>());
+    return ok == JNI_TRUE;
 }
 #endif

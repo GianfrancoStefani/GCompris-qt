@@ -35,6 +35,11 @@ private:
     static bool storeWindowsCredSecret(const QString &service, const QString &account, const QString &secret);
     static QString getWindowsCredSecret(const QString &service, const QString &account);
     static bool deleteWindowsCredSecret(const QString &service, const QString &account);
+#elif defined(Q_OS_ANDROID)
+    static bool isAndroidKeystoreAvailable();
+    static bool storeAndroidKeystoreSecret(const QString &service, const QString &account, const QString &secret);
+    static QString getAndroidKeystoreSecret(const QString &service, const QString &account);
+    static bool deleteAndroidKeystoreSecret(const QString &service, const QString &account);
 #endif
 };
 
