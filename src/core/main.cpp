@@ -15,6 +15,10 @@
 #endif
 #include <QQuickWindow>
 #include <QQmlApplicationEngine>
+#ifdef Q_OS_WASM
+#include <QtQml/QQmlExtensionPlugin>
+Q_IMPORT_QML_PLUGIN(QtQmlCorePlugin)
+#endif
 #include <QStandardPaths>
 #include <QObject>
 #include <QCommandLineParser>

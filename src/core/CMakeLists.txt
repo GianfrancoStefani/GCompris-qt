@@ -88,7 +88,7 @@ elseif(CMAKE_HOST_APPLE)
 endif()
 
 if(EMSCRIPTEN)
-  set(used_qt_modules ${QT_MAJOR}::Qml ${QT_MAJOR}::Quick ${QT_MAJOR}::Gui ${QT_MAJOR}::Multimedia ${QT_MAJOR}::Core ${QT_MAJOR}::Svg ${QT_MAJOR}::QuickControls2 ${QT_MAJOR}::QuickTemplates2 ${QT_MAJOR}::Sql ${QT_MAJOR}::Network)
+  set(used_qt_modules ${QT_MAJOR}::Qml ${QT_MAJOR}::Quick ${QT_MAJOR}::Gui ${QT_MAJOR}::Multimedia ${QT_MAJOR}::Core ${QT_MAJOR}::QmlCore ${QT_MAJOR}::Svg ${QT_MAJOR}::QuickControls2 ${QT_MAJOR}::QuickTemplates2 ${QT_MAJOR}::Sql ${QT_MAJOR}::Network)
 else()
   set(used_qt_modules ${QT_MAJOR}::Qml ${QT_MAJOR}::Quick ${QT_MAJOR}::Gui ${QT_MAJOR}::Multimedia ${QT_MAJOR}::Core ${QT_MAJOR}::Svg ${QT_MAJOR}::Sensors ${QT_MAJOR}::QuickControls2 ${QT_MAJOR}::QuickTemplates2 ${QT_MAJOR}::QmlWorkerScript ${QT_MAJOR}::Sql ${QT_MAJOR}::Network)
 endif()
@@ -147,6 +147,7 @@ endif()
 target_link_libraries(${GCOMPRIS_EXECUTABLE_NAME} PRIVATE gcompris_core ${used_qt_modules})
 
 if (EMSCRIPTEN)
+  target_link_libraries(${GCOMPRIS_EXECUTABLE_NAME} PRIVATE ${QT_MAJOR}::qtqmlcoreplugin)
   target_link_options(${GCOMPRIS_EXECUTABLE_NAME} PRIVATE
     "-sINITIAL_MEMORY=134217728"
     "-sALLOW_MEMORY_GROWTH=1"

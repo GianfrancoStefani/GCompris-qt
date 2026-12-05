@@ -99,7 +99,7 @@ endif()
 set(QT_MAJOR Qt6)
 
 if(EMSCRIPTEN)
-  set(QT_COMPONENTS Qml Quick Gui Multimedia Core Svg Network LinguistTools QuickControls2 QuickTemplates2 Sql)
+  set(QT_COMPONENTS Qml Quick Gui Multimedia Core QmlCore Svg Network LinguistTools QuickControls2 QuickTemplates2 Sql)
 else()
   set(QT_COMPONENTS Qml Quick Gui Multimedia Core Svg Network LinguistTools Sensors QuickControls2 QuickTemplates2 QmlWorkerScript Sql)
 endif()
