@@ -10,7 +10,7 @@ buildscript {
     }
 
     dependencies {
-        classpath 'com.android.tools.build:gradle:9.0.0'
+        classpath 'com.android.tools.build:gradle:8.6.0'
     }
 }
 
@@ -39,8 +39,8 @@ android {
      * Changing them manually might break the compilation!
      *******************************************************/
 
-    namespace "net.gcompris.full"
-    compileSdkVersion 36
+    namespace "eu.kids4edu.app"
+    compileSdkVersion 34
     ndkVersion androidNdkVersion
 
     // Extract native libraries from the APK
@@ -79,9 +79,10 @@ android {
     }*/
 
     defaultConfig {
-        resConfig "en"
+        applicationId "eu.kids4edu.app"
+        resConfigs "it", "en"
         minSdkVersion 28
-        targetSdkVersion 36
+        targetSdkVersion 34
         ndk.abiFilters = qtTargetAbiList.split(",")
     }
 }

@@ -7,8 +7,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
      package="@ANDROID_PACKAGE@"
      android:installLocation="auto"
-     android:versionCode="@GCOMPRIS_VERSION_CODE@"
-     android:versionName="@GCOMPRIS_VERSION@">
+     android:versionCode="@ANDROID_VERSION_CODE@"
+     android:versionName="@ANDROID_VERSION_NAME@">
     <supports-screens
         android:anyDensity="true"
         android:largeScreens="true"
@@ -19,10 +19,9 @@
         android:name="org.qtproject.qt.android.bindings.QtApplication"
         android:extractNativeLibs="true"
         android:hardwareAccelerated="true"
-        android:label="GCompris"
-        android:requestLegacyExternalStorage="true"
+        android:label="@string/app_name"
         android:allowNativeHeapPointerTagging="false"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:fullBackupOnly="false"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
         <activity
@@ -47,8 +46,6 @@
         </activity>
     </application>
 
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     @ANDROID_WIFI_BROADCAST_PERMISSION@
     @ANDROID_INTERNET_PERMISSION@
     @ANDROID_ACCESS_NETWORK_STATE_PERMISSION@

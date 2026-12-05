@@ -130,8 +130,9 @@ find_package(${QT_MAJOR} ${QT_REQUIRED_VERSION} OPTIONAL_COMPONENTS QuickControl
 
 # Needed for android internal paths
 if(ANDROID)
-  find_package(${QT_MAJOR} ${QT_REQUIRED_VERSION} COMPONENTS CorePrivate)
+  find_package(${QT_MAJOR} ${QT_REQUIRED_VERSION} COMPONENTS CorePrivate QmlCore)
   set_package_properties(${QT_MAJOR}CorePrivate PROPERTIES TYPE REQUIRED)
+  set_package_properties(${QT_MAJOR}QmlCore PROPERTIES TYPE REQUIRED)
 endif()
 
 # Set Qt policy, introduced in Qt6.8
@@ -224,10 +225,8 @@ option(WITH_DOWNLOAD "Internal download" ON)
 set(ANDROID_INTERNET_PERMISSION "<uses-permission android:name=\"android.permission.INTERNET\" />")
 set(ANDROID_ACCESS_NETWORK_STATE_PERMISSION "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />")
 
-# Enable wifi broadcase on Android to communicate with the server
-set(ANDROID_WIFI_BROADCAST_PERMISSION "<uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\" />\n
-    <uses-permission android:name=\"android.permission.CHANGE_WIFI_MULTICAST_STATE\" />\n
-    <uses-permission android:name=\"android.permission.WAKE_LOCK\" />")
+# Kids4Edu offline-first: no LAN wifi multicast/wakelock permissions required
+set(ANDROID_WIFI_BROADCAST_PERMISSION "")
 
 set(GRAPHICAL_RENDERER "auto" CACHE STRING "Policy for choosing the renderer backend [opengl|software|auto]")
 
@@ -243,7 +242,9 @@ if(ANDROID)
   set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/android-build/libs/${ANDROID_ABI}/)
   set(GCOMPRIS_TRANSLATIONS_DIR ${CMAKE_BINARY_DIR}/${_data_dest_dir} CACHE INTERNAL "" FORCE)
   set(GCOMPRIS_RCC_DIR ${CMAKE_BINARY_DIR}/android-build/assets/${_data_dest_dir}/rcc CACHE INTERNAL "" FORCE)
-  set(ANDROID_PACKAGE "net.gcompris.full")
+  set(ANDROID_PACKAGE "eu.kids4edu.app" CACHE STRING "Android applicationId / package name")
+  set(K4E_ANDROID_VERSION_NAME "2.2.0-rc1" CACHE STRING "Kids4Edu Android versionName")
+  set(K4E_ANDROID_VERSION_CODE "2020001" CACHE STRING "Kids4Edu Android versionCode")
   add_subdirectory(android)
 elseif(CMAKE_HOST_APPLE)
   # MacOSX build

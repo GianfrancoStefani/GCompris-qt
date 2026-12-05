@@ -27,7 +27,8 @@ if(NOT ANDROID_DEPLOY_QT)
 endif()
 
 # Set version
-set(ANDROID_VERSION_NAME ${GCOMPRIS_VERSION})
+set(ANDROID_VERSION_NAME "${K4E_ANDROID_VERSION_NAME}")
+set(ANDROID_VERSION_CODE "${K4E_ANDROID_VERSION_CODE}")
 
 # Set a name representing the build type
 set(APK_SUFFIX "-")
@@ -49,6 +50,10 @@ set(STDCPP_PATH "\"stdcpp-path\": \"${ANDROID_NDK}/toolchains/llvm/prebuilt/linu
 set(ANDROID_TOOLCHAIN arm-linux-androideabi)
 if("${CMAKE_ANDROID_ARCH}" STREQUAL "arm64")
   set(ANDROID_TOOLCHAIN aarch64-linux-android)
+elseif("${CMAKE_ANDROID_ARCH}" STREQUAL "x86_64")
+  set(ANDROID_TOOLCHAIN x86_64-linux-android)
+elseif("${CMAKE_ANDROID_ARCH}" STREQUAL "x86")
+  set(ANDROID_TOOLCHAIN i686-linux-android)
 endif()
 
 # set android package source for androiddeployqt json file
@@ -108,21 +113,21 @@ add_custom_command(
   OUTPUT createApkFromAndroidDeployQtDebug
   DEPENDS ${PACKAGE_SOURCE_ANDROID}/AndroidManifest.xml
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR} ${PACKAGE_SOURCE_ANDROID}
-  COMMAND ${ANDROID_DEPLOY_QT} --output ${CMAKE_BINARY_DIR}/android-build/ --input ${PACKAGE_SOURCE_ANDROID}/configAndroid.json --debug --apk ${CMAKE_BINARY_DIR}/android-build/GCompris-Android-debug-${ANDROID_ABI}${APK_SUFFIX}${GCOMPRIS_VERSION}.apk
+  COMMAND ${ANDROID_DEPLOY_QT} --output ${CMAKE_BINARY_DIR}/android-build/ --input ${PACKAGE_SOURCE_ANDROID}/configAndroid.json --debug --apk ${CMAKE_BINARY_DIR}/android-build/Kids4Edu-Android-debug-${ANDROID_ABI}-${ANDROID_VERSION_NAME}.apk
 )
 
 add_custom_command(
   OUTPUT createApkFromAndroidDeployQtRelease
   DEPENDS ${PACKAGE_SOURCE_ANDROID}/AndroidManifest.xml
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR} ${PACKAGE_SOURCE_ANDROID}
-  COMMAND ${ANDROID_DEPLOY_QT} --output ${CMAKE_BINARY_DIR}/android-build/ --input ${PACKAGE_SOURCE_ANDROID}/configAndroid.json --release --apk ${CMAKE_BINARY_DIR}/android-build/GCompris-Android-release-${ANDROID_ABI}${APK_SUFFIX}${GCOMPRIS_VERSION}.apk
+  COMMAND ${ANDROID_DEPLOY_QT} --output ${CMAKE_BINARY_DIR}/android-build/ --input ${PACKAGE_SOURCE_ANDROID}/configAndroid.json --release --apk ${CMAKE_BINARY_DIR}/android-build/Kids4Edu-Android-release-${ANDROID_ABI}-${ANDROID_VERSION_NAME}.apk
 )
 
 add_custom_command(
   OUTPUT createApkSignedAlignedFromAndroidDeployQtRelease
   DEPENDS ${PACKAGE_SOURCE_ANDROID}/AndroidManifest.xml
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR} ${PACKAGE_SOURCE_ANDROID}
-  COMMAND ${ANDROID_DEPLOY_QT} --output ${CMAKE_BINARY_DIR}/android-build/ --input ${PACKAGE_SOURCE_ANDROID}/configAndroid.json --release --sign $ENV{ANDROID_KEYSTORE} gcompris --storepass $ENV{ANDROID_KEYSTORE_PASSWD} --verbose --apk ${CMAKE_BINARY_DIR}/android-build/GCompris-Android-release-signed-aligned-${ANDROID_ABI}${APK_SUFFIX}${GCOMPRIS_VERSION}.apk
+  COMMAND ${ANDROID_DEPLOY_QT} --output ${CMAKE_BINARY_DIR}/android-build/ --input ${PACKAGE_SOURCE_ANDROID}/configAndroid.json --release --sign $ENV{ANDROID_KEYSTORE} $ENV{ANDROID_KEY_ALIAS} --storepass $ENV{ANDROID_KEYSTORE_PASSWD} --verbose --apk ${CMAKE_BINARY_DIR}/android-build/Kids4Edu-Android-release-signed-${ANDROID_ABI}-${ANDROID_VERSION_NAME}.apk
 )
 
 add_custom_command(

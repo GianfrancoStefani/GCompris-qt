@@ -41,12 +41,8 @@ public class GComprisActivity extends QtActivity
     public void onCreate(Bundle savedInstanceState)
     {
         super.onCreate(savedInstanceState);
-        /* Allow broadcast */
-        WifiManager wifi = (WifiManager)getSystemService(Context.WIFI_SERVICE);
-        if (wifi != null) {
-            WifiManager.WifiLock lock = wifi.createWifiLock("gcompris");
-            lock.acquire();
-        }
+        // Kids4Edu offline-first: WifiLock removed to preserve minimal Android permissions
+        // (no WAKE_LOCK, ACCESS_WIFI_STATE, or CHANGE_WIFI_MULTICAST_STATE required).
     }
 
     /*

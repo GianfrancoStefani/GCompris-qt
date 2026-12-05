@@ -79,23 +79,9 @@ int ApplicationInfo::localeCompare(const QString &a, const QString &b,
     return res;
 }
 
-// Code adapted from https://bugreports.qt.io/browse/QTBUG-50759
+// Kids4Edu offline-first: app-private storage (QStandardPaths::AppDataLocation)
+// requires no legacy READ/WRITE_EXTERNAL_STORAGE runtime permissions on Android 9+.
 bool ApplicationInfo::checkPermissions() const
 {
-    const QStringList permissionsRequest = QStringList(
-        { QString("android.permission.READ_EXTERNAL_STORAGE"),
-          QString("android.permission.WRITE_EXTERNAL_STORAGE") });
-    /* clang-format off */
-    if ((QtAndroidPrivate::checkPermission(permissionsRequest[0]).result() == QtAndroidPrivate::Denied) ||
-        (QtAndroidPrivate::checkPermission(permissionsRequest[1])).result() == QtAndroidPrivate::Denied) {
-        /* clang-format on */
-        for (const QString &permission: permissionsRequest) {
-            auto permissionResult = QtAndroidPrivate::requestPermission(permission).result();
-            if (permissionResult == QtAndroidPrivate::Denied) {
-                qDebug() << "Permission denied for" << permission;
-                return false;
-            }
-        }
-    }
     return true;
 }
