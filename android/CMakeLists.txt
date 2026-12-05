@@ -177,6 +177,11 @@ set(suffix_libssl ".so")
 
 find_program(LLVM_STRIP NAMES llvm-strip PATHS ${ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin/)
 
+set(OPENSSL_EXTRA_FLAGS "no-sm3" "no-sm4")
+if("${CMAKE_ANDROID_ARCH}" STREQUAL "x86_64")
+  list(APPEND OPENSSL_EXTRA_FLAGS "no-asm")
+endif()
+
 ExternalProject_Add(
   ext_openssl
   DOWNLOAD_DIR ${CMAKE_BINARY_DIR}
@@ -186,7 +191,7 @@ ExternalProject_Add(
   BUILD_IN_SOURCE 1
   CONFIGURE_COMMAND
   ${CMAKE_COMMAND} -E env PATH=${ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin:$ENV{PATH}
-  ./Configure --prefix=${CMAKE_BINARY_DIR}/android-build --openssldir=./ssl android-${CMAKE_ANDROID_ARCH} shared no-sm3
+  ./Configure --prefix=${CMAKE_BINARY_DIR}/android-build --openssldir=./ssl android-${CMAKE_ANDROID_ARCH} shared ${OPENSSL_EXTRA_FLAGS}
   BUILD_COMMAND
   ${CMAKE_COMMAND} -E env PATH=${ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin:$ENV{PATH}
   make SHLIB_VERSION_NUMBER= SHLIB_EXT= build_libs &&
