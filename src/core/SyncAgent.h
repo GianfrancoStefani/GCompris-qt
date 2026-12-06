@@ -79,12 +79,14 @@ private Q_SLOTS:
     void onSyncTimer();
     void onNetworkReplyFinished(QNetworkReply *reply);
     void onReplyEncrypted();
+    void onReplyMetaDataChanged();
 
 private:
     explicit SyncAgent(QObject *parent = nullptr);
     void initDatabaseConnection();
     void recoverInFlightEvents();
     void sendPendingBatch();
+    bool verifyHubSpkiPin(QNetworkReply *reply, const char *phase);
 
     static SyncAgent *m_instance;
 

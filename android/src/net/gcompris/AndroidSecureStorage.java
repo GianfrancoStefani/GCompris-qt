@@ -30,28 +30,41 @@ import javax.crypto.spec.GCMParameterSpec;
 public final class AndroidSecureStorage {
     private static final String TAG = "K4eSecureStorage";
     private static final String KEYSTORE_PROVIDER = "AndroidKeyStore";
-    private static final String KEY_ALIAS = "eu.kids4edu.app.secure_storage.aes256.v1";
-    private static final String PREFS_NAME = "eu.kids4edu.secure_prefs";
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     private static final int GCM_IV_LEN = 12;
     private static final int GCM_TAG_BITS = 128;
 
     private AndroidSecureStorage() {}
 
-    private static SecretKey getOrCreateKey() throws Exception {
+    private static String keyAlias(Context ctx) {
+        String pkg = (ctx != null && ctx.getPackageName() != null && !ctx.getPackageName().isEmpty())
+                ? ctx.getPackageName()
+                : "eu.kids4edu.app";
+        return pkg + ".secure_storage.aes256.v1";
+    }
+
+    private static String prefsName(Context ctx) {
+        String pkg = (ctx != null && ctx.getPackageName() != null && !ctx.getPackageName().isEmpty())
+                ? ctx.getPackageName()
+                : "eu.kids4edu.app";
+        return pkg.equals("eu.kids4edu.app") ? "eu.kids4edu.secure_prefs" : (pkg + ".secure_prefs");
+    }
+
+    private static SecretKey getOrCreateKey(Context ctx) throws Exception {
+        String alias = keyAlias(ctx);
         KeyStore ks = KeyStore.getInstance(KEYSTORE_PROVIDER);
         ks.load(null);
-        if (ks.containsAlias(KEY_ALIAS)) {
-            KeyStore.Entry entry = ks.getEntry(KEY_ALIAS, null);
+        if (ks.containsAlias(alias)) {
+            KeyStore.Entry entry = ks.getEntry(alias, null);
             if (entry instanceof KeyStore.SecretKeyEntry) {
                 return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
             }
             // Corrupted entry type: delete and fail-closed on next read
-            ks.deleteEntry(KEY_ALIAS);
+            ks.deleteEntry(alias);
         }
         KeyGenerator keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER);
         KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
+                alias,
                 KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -71,7 +84,7 @@ public final class AndroidSecureStorage {
     public static boolean isAvailable(Context ctx) {
         if (ctx == null) return false;
         try {
-            SecretKey key = getOrCreateKey();
+            SecretKey key = getOrCreateKey(ctx);
             return key != null;
         } catch (Exception e) {
             Log.w(TAG, "AndroidKeyStore unavailable (fail-closed): " + e.getClass().getSimpleName());
@@ -84,12 +97,12 @@ public final class AndroidSecureStorage {
             return false;
         }
         try {
-            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            SharedPreferences prefs = ctx.getSharedPreferences(prefsName(ctx), Context.MODE_PRIVATE);
             String prefKey = scopedKey(service, account);
             if (secret == null || secret.isEmpty()) {
                 return prefs.edit().remove(prefKey).commit();
             }
-            SecretKey key = getOrCreateKey();
+            SecretKey key = getOrCreateKey(ctx);
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
             cipher.init(Cipher.ENCRYPT_MODE, key);
             byte[] iv = cipher.getIV();
@@ -114,7 +127,7 @@ public final class AndroidSecureStorage {
             return "";
         }
         try {
-            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            SharedPreferences prefs = ctx.getSharedPreferences(prefsName(ctx), Context.MODE_PRIVATE);
             String prefKey = scopedKey(service, account);
             String encoded = prefs.getString(prefKey, null);
             if (encoded == null || encoded.isEmpty()) {
@@ -127,7 +140,7 @@ public final class AndroidSecureStorage {
             }
             byte[] iv = Arrays.copyOfRange(combined, 0, GCM_IV_LEN);
             byte[] ciphertext = Arrays.copyOfRange(combined, GCM_IV_LEN, combined.length);
-            SecretKey key = getOrCreateKey();
+            SecretKey key = getOrCreateKey(ctx);
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
             byte[] plaintext = cipher.doFinal(ciphertext);
@@ -137,7 +150,7 @@ public final class AndroidSecureStorage {
             Log.w(TAG, "getSecret failed (fail-closed, purging entry): " + e.getClass().getSimpleName());
             try {
                 String prefKey = scopedKey(service, account);
-                ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().remove(prefKey).commit();
+                ctx.getSharedPreferences(prefsName(ctx), Context.MODE_PRIVATE).edit().remove(prefKey).commit();
             } catch (Exception ignored) {}
             return "";
         }
@@ -148,7 +161,7 @@ public final class AndroidSecureStorage {
             return false;
         }
         try {
-            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            SharedPreferences prefs = ctx.getSharedPreferences(prefsName(ctx), Context.MODE_PRIVATE);
             String prefKey = scopedKey(service, account);
             return prefs.edit().remove(prefKey).commit();
         } catch (Exception e) {

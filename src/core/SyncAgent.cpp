@@ -113,6 +113,9 @@ void SyncAgent::setHubEndpoint(const QString &hubUrl, const QString &hubToken, c
     m_hubUrl = cleanUrl;
     m_hubAuthToken = hubToken;
     m_hubSpkiPin = spkiPin.trimmed();
+    if (m_networkManager) {
+        m_networkManager->clearConnectionCache();
+    }
     qDebug() << "Kids4Edu: SyncAgent configured Classroom Hub endpoint:" << m_hubUrl
              << "SPKI pin configured:" << !m_hubSpkiPin.isEmpty();
 }
@@ -125,6 +128,9 @@ void SyncAgent::clearHubEndpoint()
     m_hubSpkiPin.clear();
     m_preferHubFallback = false;
     m_activeTransport = QStringLiteral("CLOUD");
+    if (m_networkManager) {
+        m_networkManager->clearConnectionCache();
+    }
     Q_EMIT activeTransportChanged();
 }
 
@@ -209,10 +215,11 @@ void SyncAgent::initDatabaseConnection()
         }
     }
 
-    // Ensure columns for robust queue management
+    // Ensure columns for robust durability/transport state separation
     QSqlQuery q(db);
     q.exec(QStringLiteral("ALTER TABLE telemetry_events ADD COLUMN last_error TEXT;"));
     q.exec(QStringLiteral("ALTER TABLE telemetry_events ADD COLUMN synced_at TEXT;"));
+    q.exec(QStringLiteral("ALTER TABLE telemetry_events ADD COLUMN hub_accepted_at TEXT;"));
     q.exec(QStringLiteral("PRAGMA journal_mode = WAL;"));
 }
 
@@ -222,8 +229,12 @@ void SyncAgent::recoverInFlightEvents()
     QSqlDatabase db = QSqlDatabase::database(m_dbConnectionName);
     if (db.isOpen()) {
         QSqlQuery q(db);
-        // Events left IN_FLIGHT from previous crash are recovered back to LOCAL_PENDING
-        q.exec(QStringLiteral("UPDATE telemetry_events SET sync_status = 'LOCAL_PENDING' WHERE sync_status = 'IN_FLIGHT';"));
+        // Crash/restart recovery: preserve HUB_ACCEPTED durability; recover non-Hub-accepted IN_FLIGHT to LOCAL_PENDING
+        q.exec(QStringLiteral(
+            "UPDATE telemetry_events "
+            "SET sync_status = CASE WHEN hub_accepted_at IS NOT NULL THEN 'HUB_ACCEPTED' ELSE 'LOCAL_PENDING' END "
+            "WHERE sync_status = 'IN_FLIGHT';"
+        ));
     }
 }
 
@@ -292,11 +303,12 @@ void SyncAgent::sendPendingBatch()
         m_inFlightTransport = chosenTransport;
 
         QSqlQuery q(db);
-        // When targeting CLOUD, also include HUB_ACCEPTED events so Hub loss never loses data
+        // When targeting CLOUD, include HUB_ACCEPTED events so Hub loss/replacement never loses data
         // (Cloud PostgreSQL deduplicates idempotently by immutable event_id).
-        // When targeting HUB, only send LOCAL_PENDING / PENDING / RETRY.
+        // When targeting HUB, strictly exclude already-Hub-accepted events (hub_accepted_at IS NULL)
+        // to eliminate redundant Hub retries while Cloud is unreachable.
         QString statusClause = useHub
-            ? QStringLiteral("sync_status IN ('LOCAL_PENDING', 'PENDING', 'RETRY')")
+            ? QStringLiteral("sync_status IN ('LOCAL_PENDING', 'PENDING', 'RETRY') AND hub_accepted_at IS NULL")
             : QStringLiteral("sync_status IN ('LOCAL_PENDING', 'PENDING', 'RETRY', 'HUB_ACCEPTED')");
         q.prepare(QStringLiteral(
             "SELECT event_id, session_id, attempt_id, pseudonymous_user_id, organization_id, "
@@ -371,7 +383,14 @@ void SyncAgent::sendPendingBatch()
 
         qDebug() << "Kids4Edu: SyncAgent sendPendingBatch fetched" << eventsArray.size() << "events from SQLite";
         if (eventsArray.isEmpty()) {
-            return; // No pending events
+            if (useHub) {
+                // All local events are already HUB_ACCEPTED; back off before probing CLOUD again without spamming HUB
+                m_preferHubFallback = false;
+                int jitter = QRandomGenerator::global()->bounded(1000);
+                m_currentBackoffMs = qMin(m_currentBackoffMs * 2, m_maxBackoffMs) + jitter;
+                m_syncTimer->setInterval(m_currentBackoffMs);
+            }
+            return; // No pending events for active transport
         }
 
         // Mark events as IN_FLIGHT
@@ -399,6 +418,15 @@ void SyncAgent::sendPendingBatch()
     QNetworkRequest request(targetUrl);
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     request.setRawHeader(QByteArray("Authorization"), QString("Bearer %1").arg(targetToken).toUtf8());
+#ifndef QT_NO_SSL
+    if (m_inFlightTransport == QStringLiteral("HUB") && !m_hubSpkiPin.isEmpty()) {
+        // Force fresh TLS handshake per pinned Hub batch so QNetworkReply::encrypted()
+        // ALWAYS verifies the peer SPKI pin BEFORE any Authorization header or payload
+        // bytes are transmitted (eliminates reused-socket / mid-session cert-swap leakage).
+        request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+        request.setRawHeader(QByteArray("Connection"), QByteArray("close"));
+    }
+#endif
 
     QJsonDocument doc(batchReq);
     qDebug() << "Kids4Edu: SyncAgent posting batch id" << batchId << "via" << m_inFlightTransport
@@ -407,33 +435,55 @@ void SyncAgent::sendPendingBatch()
 #ifndef QT_NO_SSL
     if (reply && m_inFlightTransport == QStringLiteral("HUB") && !m_hubSpkiPin.isEmpty()) {
         connect(reply, &QNetworkReply::encrypted, this, &SyncAgent::onReplyEncrypted);
+        connect(reply, &QNetworkReply::metaDataChanged, this, &SyncAgent::onReplyMetaDataChanged);
     }
 #endif
 }
 
-void SyncAgent::onReplyEncrypted()
+bool SyncAgent::verifyHubSpkiPin(QNetworkReply *reply, const char *phase)
 {
 #ifndef QT_NO_SSL
-    QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
     if (!reply || m_hubSpkiPin.isEmpty()) {
-        return;
+        return true;
     }
     QSslCertificate peerCert = reply->sslConfiguration().peerCertificate();
     if (peerCert.isNull()) {
-        qWarning() << "Kids4Edu: TLS SPKI pin check failed (null peer certificate) - aborting fail-closed!";
+        qWarning() << "Kids4Edu: TLS SPKI pin check failed (" << phase << ", null peer certificate) - aborting fail-closed!";
         reply->abort();
-        return;
+        return false;
     }
     QByteArray spkiDer = peerCert.publicKey().toDer();
     QByteArray hash = QCryptographicHash::hash(spkiDer, QCryptographicHash::Sha256);
     QString actualPin = QStringLiteral("sha256/") + QString::fromLatin1(hash.toBase64());
     if (actualPin != m_hubSpkiPin) {
-        qWarning() << "Kids4Edu: TLS SPKI pin mismatch! Expected:" << m_hubSpkiPin << "Actual:" << actualPin << "- aborting fail-closed!";
+        qWarning() << "Kids4Edu: TLS SPKI pin mismatch (" << phase << ")! Expected:" << m_hubSpkiPin << "Actual:" << actualPin << "- aborting fail-closed!";
         reply->abort();
-    } else {
-        qDebug() << "Kids4Edu: TLS SPKI pin verified successfully:" << actualPin;
+        return false;
     }
+    qDebug() << "Kids4Edu: TLS SPKI pin verified successfully (" << phase << "):" << actualPin;
+    return true;
+#else
+    Q_UNUSED(reply);
+    Q_UNUSED(phase);
+    return true;
 #endif
+}
+
+void SyncAgent::onReplyEncrypted()
+{
+    QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
+    if (reply) {
+        reply->setProperty("k4e_spki_verified_new_tls", true);
+        verifyHubSpkiPin(reply, "new_tls_handshake");
+    }
+}
+
+void SyncAgent::onReplyMetaDataChanged()
+{
+    QNetworkReply *reply = qobject_cast<QNetworkReply*>(sender());
+    if (reply && !reply->property("k4e_spki_verified_new_tls").toBool()) {
+        verifyHubSpkiPin(reply, "reused_tls_connection");
+    }
 }
 
 void SyncAgent::onNetworkReplyFinished(QNetworkReply *reply)
@@ -461,12 +511,17 @@ void SyncAgent::onNetworkReplyFinished(QNetworkReply *reply)
         }
         m_syncTimer->setInterval(m_currentBackoffMs);
 
-        // Mark in-flight events as RETRY (zero data loss)
+        // Restore IN_FLIGHT events without downgrading already HUB_ACCEPTED durability!
         QMutexLocker locker(&m_mutex);
         QSqlDatabase db = QSqlDatabase::database(m_dbConnectionName);
         if (db.isOpen()) {
             QSqlQuery q(db);
-            q.prepare(QStringLiteral("UPDATE telemetry_events SET sync_status = 'RETRY', last_error = :err WHERE sync_status = 'IN_FLIGHT';"));
+            q.prepare(QStringLiteral(
+                "UPDATE telemetry_events "
+                "SET sync_status = CASE WHEN hub_accepted_at IS NOT NULL THEN 'HUB_ACCEPTED' ELSE 'RETRY' END, "
+                "    last_error = :err "
+                "WHERE sync_status = 'IN_FLIGHT';"
+            ));
             q.bindValue(QStringLiteral(":err"), reply->errorString());
             q.exec();
         }
@@ -519,8 +574,20 @@ void SyncAgent::onNetworkReplyFinished(QNetworkReply *reply)
             QString targetStatus = (evStage == QStringLiteral("CLOUD_ACCEPTED")) ? QStringLiteral("CLOUD_ACCEPTED") : terminalStatus;
 
             if (status == QStringLiteral("ACCEPTED") || status == QStringLiteral("DUPLICATE_IGNORED")) {
-                q.prepare(QStringLiteral("UPDATE telemetry_events SET sync_status = :st, synced_at = :ts, last_error = NULL WHERE event_id = :id;"));
-                q.bindValue(QStringLiteral(":st"), targetStatus);
+                if (targetStatus == QStringLiteral("HUB_ACCEPTED")) {
+                    q.prepare(QStringLiteral(
+                        "UPDATE telemetry_events "
+                        "SET sync_status = 'HUB_ACCEPTED', hub_accepted_at = COALESCE(hub_accepted_at, :ts), synced_at = :ts, last_error = NULL "
+                        "WHERE event_id = :id;"
+                    ));
+                } else {
+                    q.prepare(QStringLiteral(
+                        "UPDATE telemetry_events "
+                        "SET sync_status = :st, synced_at = :ts, last_error = NULL "
+                        "WHERE event_id = :id;"
+                    ));
+                    q.bindValue(QStringLiteral(":st"), targetStatus);
+                }
                 q.bindValue(QStringLiteral(":ts"), m_lastSyncTime);
                 q.bindValue(QStringLiteral(":id"), eventId);
                 q.exec();
@@ -530,7 +597,11 @@ void SyncAgent::onNetworkReplyFinished(QNetworkReply *reply)
                 q.bindValue(QStringLiteral(":id"), eventId);
                 q.exec();
             } else {
-                q.prepare(QStringLiteral("UPDATE telemetry_events SET sync_status = 'RETRY', last_error = :err WHERE event_id = :id;"));
+                q.prepare(QStringLiteral(
+                    "UPDATE telemetry_events "
+                    "SET sync_status = CASE WHEN hub_accepted_at IS NOT NULL THEN 'HUB_ACCEPTED' ELSE 'RETRY' END, last_error = :err "
+                    "WHERE event_id = :id;"
+                ));
                 q.bindValue(QStringLiteral(":err"), msg);
                 q.bindValue(QStringLiteral(":id"), eventId);
                 q.exec();

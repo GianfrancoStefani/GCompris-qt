@@ -39,7 +39,7 @@ android {
      * Changing them manually might break the compilation!
      *******************************************************/
 
-    namespace "eu.kids4edu.app"
+    namespace "@ANDROID_PACKAGE@"
     compileSdkVersion 34
     ndkVersion androidNdkVersion
 
@@ -79,7 +79,7 @@ android {
     }*/
 
     defaultConfig {
-        applicationId "eu.kids4edu.app"
+        applicationId "@ANDROID_PACKAGE@"
         resConfigs "it", "en"
         minSdkVersion 28
         targetSdkVersion 34
