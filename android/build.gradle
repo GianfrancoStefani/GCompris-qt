@@ -39,7 +39,11 @@ android {
      * Changing them manually might break the compilation!
      *******************************************************/
 
-    namespace "@ANDROID_PACKAGE@"
+    def manifestXml = file('AndroidManifest.xml').exists() ? file('AndroidManifest.xml').getText('UTF-8') : ""
+    def pkgMatcher = (manifestXml =~ /package="([^"]+)"/)
+    def k4ePackageName = pkgMatcher ? pkgMatcher[0][1] : "eu.kids4edu.app"
+
+    namespace k4ePackageName
     compileSdkVersion 34
     ndkVersion androidNdkVersion
 
@@ -79,7 +83,7 @@ android {
     }*/
 
     defaultConfig {
-        applicationId "@ANDROID_PACKAGE@"
+        applicationId k4ePackageName
         resConfigs "it", "en"
         minSdkVersion 28
         targetSdkVersion 34
