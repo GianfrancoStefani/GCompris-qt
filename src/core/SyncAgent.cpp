@@ -101,6 +101,10 @@ void SyncAgent::setAuthToken(const QString &token)
 
 void SyncAgent::start()
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    qDebug() << "Kids4Edu: SyncAgent disabled in FREE_OFFLINE_BETA build.";
+    return;
+#endif
     if (!m_isRunning) {
         m_isRunning = true;
         m_syncTimer->start(m_syncIntervalMs);
@@ -122,6 +126,9 @@ void SyncAgent::stop()
 
 void SyncAgent::triggerSyncNow()
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    return;
+#endif
     if (!m_batchInFlight) {
         sendPendingBatch();
     }
@@ -210,6 +217,9 @@ void SyncAgent::onSyncTimer()
 
 void SyncAgent::sendPendingBatch()
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    return;
+#endif
     QJsonArray eventsArray;
     QStringList eventIds;
     QString batchId;

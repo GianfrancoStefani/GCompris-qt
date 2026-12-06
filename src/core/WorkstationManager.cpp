@@ -190,6 +190,10 @@ void WorkstationManager::setActiveStepId(const QString &id)
 
 void WorkstationManager::initialize()
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    qDebug() << "Kids4Edu: WorkstationManager disabled in FREE_OFFLINE_BETA build.";
+    return;
+#endif
     QMutexLocker locker(&m_mutex);
 
     // Listen for unauthorized/revoked signals from SyncAgent
@@ -576,6 +580,9 @@ void WorkstationManager::onEnrollReplyFinished(QNetworkReply *reply)
 
 void WorkstationManager::fetchProfiles()
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    return;
+#endif
     QMutexLocker locker(&m_mutex);
     if (!m_isEnrolled || m_apiToken.isEmpty()) {
         return;
@@ -1222,6 +1229,9 @@ void WorkstationManager::uploadObservationFrame(const QByteArray &jpegData)
 
 void WorkstationManager::fetchStudentDesk()
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    return;
+#endif
     QMutexLocker locker(&m_mutex);
     if (!m_isEnrolled || m_apiToken.isEmpty() || m_currentLearnerId.isEmpty() || m_currentLearnerId == QStringLiteral("anonymous")) {
         return;
@@ -1392,6 +1402,9 @@ void WorkstationManager::removePendingProgress(const QString &stepId)
 
 void WorkstationManager::drainPendingProgress()
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    return;
+#endif
     QMutexLocker locker(&m_mutex);
     if (!m_isEnrolled || m_apiToken.isEmpty() || m_currentLearnerId.isEmpty() || m_currentLearnerId == QStringLiteral("anonymous")) {
         return;

@@ -237,6 +237,12 @@ if(CMAKE_HOST_APPLE)
 else()
   set(_data_dest_dir ${CMAKE_INSTALL_DATADIR}/${GCOMPRIS_EXECUTABLE_NAME})
 endif()
+option(KIDS4EDU_FREE_OFFLINE_BETA "Build pure Free Offline Beta without institutional enrollment or SyncAgent" OFF)
+if(KIDS4EDU_FREE_OFFLINE_BETA)
+  add_compile_definitions(KIDS4EDU_FREE_OFFLINE_BETA=1)
+  message(STATUS "Kids4Edu: KIDS4EDU_FREE_OFFLINE_BETA=ON (institutional enrollment & SyncAgent disabled)")
+endif()
+
 if(ANDROID)
   # Android .so output
   set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/android-build/libs/${ANDROID_ABI}/)

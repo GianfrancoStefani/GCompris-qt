@@ -334,6 +334,11 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("telemetryManager", TelemetryManager::getInstance());
     engine.rootContext()->setContextProperty("syncAgent", SyncAgent::getInstance());
     engine.rootContext()->setContextProperty("workstationManager", WorkstationManager::getInstance());
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    engine.rootContext()->setContextProperty("k4eFreeOfflineBeta", true);
+#else
+    engine.rootContext()->setContextProperty("k4eFreeOfflineBeta", false);
+#endif
 
     QObject::connect(&engine, &QQmlApplicationEngine::quit, DownloadManager::getInstance(),
                      &DownloadManager::shutdown);
@@ -349,9 +354,13 @@ int main(int argc, char *argv[])
 
     ApplicationInfo::getInstance()->setEngine(engine);
     ApplicationInfo::getInstance()->setBox2DInstalled();
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    qDebug() << "Kids4Edu: Running in FREE_OFFLINE_BETA mode (institutional enrollment & SyncAgent disabled)";
+#else
     WorkstationManager::getInstance()->initialize();
     TelemetryManager::getInstance()->startNewSession();
     SyncAgent::getInstance()->start();
+#endif
 
     // We load the main file after checking for box2d to avoid computing multiple times the menu
     engine.load(QUrl("qrc:/gcompris/src/core/main.qml"));
