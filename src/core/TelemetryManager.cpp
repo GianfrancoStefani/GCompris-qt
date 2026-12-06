@@ -282,6 +282,9 @@ void TelemetryManager::recordProblemAbandoned(const QString &activityId,
 
 void TelemetryManager::initDatabase()
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    return;
+#endif
     QMutexLocker locker(&m_dbMutex);
 
     QString dataDir;
@@ -416,6 +419,12 @@ void TelemetryManager::recordEvent(const QString &eventType,
                                    const QVariantMap &payload,
                                    const QString &problemInstanceId)
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    Q_UNUSED(eventType); Q_UNUSED(activityId); Q_UNUSED(nativeLevel);
+    Q_UNUSED(normalizedDifficulty); Q_UNUSED(datasetId);
+    Q_UNUSED(payload); Q_UNUSED(problemInstanceId);
+    return;
+#endif
     if (!m_isEnabled) {
         return;
     }

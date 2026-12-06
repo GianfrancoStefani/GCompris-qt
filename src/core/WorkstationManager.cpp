@@ -489,6 +489,10 @@ bool WorkstationManager::verifyOfflinePin(const QString &learnerId, const QStrin
 
 void WorkstationManager::enroll(const QString &backendUrl, const QString &enrollmentToken, const QString &workstationName)
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    Q_UNUSED(backendUrl); Q_UNUSED(enrollmentToken); Q_UNUSED(workstationName);
+    return;
+#endif
     QMutexLocker locker(&m_mutex);
     if (backendUrl.trimmed().isEmpty() || enrollmentToken.trimmed().isEmpty()) {
         m_statusMessage = QStringLiteral("URL backend e Token di attivazione sono obbligatori.");
@@ -668,6 +672,10 @@ void WorkstationManager::onProfilesReplyFinished(QNetworkReply *reply)
 
 void WorkstationManager::verifyPinAndLogin(const QString &learnerId, const QString &pin)
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    Q_UNUSED(learnerId); Q_UNUSED(pin);
+    return;
+#endif
     QMutexLocker locker(&m_mutex);
     if (learnerId.isEmpty()) {
         Q_EMIT loginFailed(QStringLiteral("Selezionare uno studente."));
@@ -855,6 +863,9 @@ void WorkstationManager::unenroll()
 
 void WorkstationManager::checkConnectivity()
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    return;
+#endif
     QMutexLocker locker(&m_mutex);
     QString healthPath = m_backendUrl;
     while (healthPath.endsWith(QLatin1Char('/'))) {
@@ -906,6 +917,9 @@ QVariantMap WorkstationManager::getDiagnosticsInfo() const
 
 void WorkstationManager::queryActiveSession()
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    return;
+#endif
     QMutexLocker locker(&m_mutex);
     if (!m_isEnrolled || m_apiToken.isEmpty()) {
         return;
@@ -967,6 +981,11 @@ void WorkstationManager::onActiveSessionReplyFinished(QNetworkReply *reply)
 
 void WorkstationManager::sendHeartbeat(const QString &activityId, int level, const QString &activityStatus, int attempts, int errors, int durationSeconds)
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    Q_UNUSED(activityId); Q_UNUSED(level); Q_UNUSED(activityStatus);
+    Q_UNUSED(attempts); Q_UNUSED(errors); Q_UNUSED(durationSeconds);
+    return;
+#endif
     QMutexLocker locker(&m_mutex);
     if (!m_isEnrolled || m_apiToken.isEmpty()) {
         return;
@@ -1095,6 +1114,10 @@ void WorkstationManager::onHeartbeatReplyFinished(QNetworkReply *reply)
 
 void WorkstationManager::requestAssistance(const QString &message)
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    Q_UNUSED(message);
+    return;
+#endif
     QMutexLocker locker(&m_mutex);
     if (!m_isEnrolled || m_apiToken.isEmpty()) {
         return;
@@ -1128,6 +1151,9 @@ void WorkstationManager::requestAssistance(const QString &message)
 
 void WorkstationManager::cancelAssistance()
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    return;
+#endif
     QMutexLocker locker(&m_mutex);
     if (!m_isEnrolled || m_apiToken.isEmpty()) {
         return;
@@ -1205,6 +1231,10 @@ void WorkstationManager::onObservationTimerTick()
 
 void WorkstationManager::uploadObservationFrame(const QByteArray &jpegData)
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    Q_UNUSED(jpegData);
+    return;
+#endif
     if (m_currentObservationId.isEmpty() || m_apiToken.isEmpty() || jpegData.isEmpty()) {
         return;
     }
@@ -1481,6 +1511,11 @@ void WorkstationManager::onSyncBatchCompleted(int accepted, int duplicates, int 
 
 void WorkstationManager::recordStepProgress(const QString &assignmentId, const QString &stepId, const QString &status, int score, int durationSeconds)
 {
+#ifdef KIDS4EDU_FREE_OFFLINE_BETA
+    Q_UNUSED(assignmentId); Q_UNUSED(stepId); Q_UNUSED(status);
+    Q_UNUSED(score); Q_UNUSED(durationSeconds);
+    return;
+#endif
     QMutexLocker locker(&m_mutex);
     if (!m_isEnrolled || m_apiToken.isEmpty() || m_currentLearnerId.isEmpty() || m_currentLearnerId == QStringLiteral("anonymous")) {
         return;

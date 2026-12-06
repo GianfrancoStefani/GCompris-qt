@@ -105,12 +105,15 @@ Window {
     }
 
     function showLearnerLogin() {
+        if (typeof k4eFreeOfflineBeta !== 'undefined' && k4eFreeOfflineBeta) return;
         learnerLoginDialog.visible = true;
     }
     function showEnrollment() {
+        if (typeof k4eFreeOfflineBeta !== 'undefined' && k4eFreeOfflineBeta) return;
         enrollmentDialog.visible = true;
     }
     function showDiagnostics() {
+        if (typeof k4eFreeOfflineBeta !== 'undefined' && k4eFreeOfflineBeta) return;
         diagnosticsDialog.visible = true;
     }
 

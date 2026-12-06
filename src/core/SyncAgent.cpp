@@ -63,9 +63,11 @@ SyncAgent::SyncAgent(QObject *parent)
     connect(m_syncTimer, &QTimer::timeout, this, &SyncAgent::onSyncTimer);
     connect(m_networkManager, &QNetworkAccessManager::finished, this, &SyncAgent::onNetworkReplyFinished);
 
+#ifndef KIDS4EDU_FREE_OFFLINE_BETA
     initDatabaseConnection();
     recoverInFlightEvents();
     refreshDiagnostics();
+#endif
 }
 
 SyncAgent::~SyncAgent()
