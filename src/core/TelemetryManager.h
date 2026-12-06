@@ -33,6 +33,7 @@ class TelemetryManager : public QObject
 
 public:
     static TelemetryManager* getInstance();
+    static QString normalizeActivityId(const QString &rawId);
     virtual ~TelemetryManager();
 
     bool isEnabled() const { return m_isEnabled; }

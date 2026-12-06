@@ -124,17 +124,19 @@ void ActivityInfoTree::setCurrentActivity(ActivityInfo *currentActivity)
 
     if (m_currentActivity && !m_currentActivity->name().isEmpty() && m_currentActivity->name() != QStringLiteral("menu/Menu.qml")) {
         TelemetryManager::getInstance()->startNewAttempt();
+        QString canonicalId = TelemetryManager::normalizeActivityId(m_currentActivity->name());
         QVariantMap startPayload;
-        startPayload[QStringLiteral("activity_name")] = m_currentActivity->name();
+        startPayload[QStringLiteral("activity_name")] = canonicalId;
+        startPayload[QStringLiteral("source_qml")] = m_currentActivity->name();
         startPayload[QStringLiteral("difficulty")] = m_currentActivity->difficulty();
         TelemetryManager::getInstance()->recordEvent(QStringLiteral("activity_started"),
-                                                    m_currentActivity->name(),
+                                                    canonicalId,
                                                     0,
                                                     m_currentActivity->difficulty(),
                                                     QStringLiteral(""),
                                                     startPayload);
         TelemetryManager::getInstance()->recordEvent(QStringLiteral("level_started"),
-                                                    m_currentActivity->name(),
+                                                    canonicalId,
                                                     0,
                                                     m_currentActivity->difficulty(),
                                                     QStringLiteral(""),

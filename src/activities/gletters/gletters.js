@@ -509,6 +509,7 @@ function audioCrashPlay() {
     items.badAnswerSound.play()
     if (items.telemetry) {
         var actName = items.ourActivity ? items.ourActivity.activityName : "gletters";
+        items.telemetry.recordAnswerEvaluated(actName, items.currentLevel, false, "", "falling_letter", { "reason": "letter_crash" });
         items.telemetry.recordEvent("problem_step_failed", actName, items.currentLevel, null, "", { "reason": "letter_crash" });
     }
 }
@@ -530,6 +531,10 @@ function nextSubLevel() {
     items.score.playWinAnimation();
     if (items.telemetry) {
         var actName = items.ourActivity ? items.ourActivity.activityName : "gletters";
+        items.telemetry.recordAnswerEvaluated(actName, items.currentLevel, true, "matched", "falling_letter", {
+            "sublevel": currentSubLevel,
+            "max_sublevel": maxSubLevel
+        });
         items.telemetry.recordProblemCompleted(actName, items.currentLevel, true, {
             "sublevel": currentSubLevel,
             "max_sublevel": maxSubLevel

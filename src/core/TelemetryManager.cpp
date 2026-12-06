@@ -27,6 +27,26 @@ TelemetryManager* TelemetryManager::getInstance()
     return m_instance;
 }
 
+QString TelemetryManager::normalizeActivityId(const QString &rawId)
+{
+    QString cleaned = rawId.trimmed();
+    if (cleaned.isEmpty()) {
+        return QStringLiteral("unknown");
+    }
+    if (cleaned.contains(QLatin1Char(':'))) {
+        return cleaned.toLower();
+    }
+    int slashIdx = cleaned.indexOf(QLatin1Char('/'));
+    if (slashIdx > 0) {
+        cleaned = cleaned.left(slashIdx).trimmed();
+    }
+    if (cleaned.endsWith(QStringLiteral(".qml"), Qt::CaseInsensitive)) {
+        cleaned.chop(4);
+    }
+    cleaned = cleaned.toLower();
+    return cleaned.isEmpty() ? QStringLiteral("unknown") : cleaned;
+}
+
 TelemetryManager::TelemetryManager(QObject *parent)
     : QObject(parent),
       m_isEnabled(true),
@@ -447,8 +467,14 @@ void TelemetryManager::recordEvent(const QString &eventType,
     QString platformName = QSysInfo::prettyProductName();
 
     QString effProblemId = problemInstanceId.isEmpty() ? m_problemInstanceId : problemInstanceId;
+    QString canonicalActivityId = normalizeActivityId(activityId);
 
-    QJsonObject payloadObj = QJsonObject::fromVariantMap(payload);
+    QVariantMap enrichedPayload = payload;
+    if (canonicalActivityId != activityId && !enrichedPayload.contains(QStringLiteral("source_qml"))) {
+        enrichedPayload[QStringLiteral("source_qml")] = activityId;
+    }
+
+    QJsonObject payloadObj = QJsonObject::fromVariantMap(enrichedPayload);
     QJsonDocument payloadDoc(payloadObj);
     QString payloadJson = QString::fromUtf8(payloadDoc.toJson(QJsonDocument::Compact));
 
@@ -467,7 +493,7 @@ void TelemetryManager::recordEvent(const QString &eventType,
     }
     webEvt[QStringLiteral("pseudonymous_user_id")] = m_userId;
     webEvt[QStringLiteral("organization_id")] = m_organizationId;
-    webEvt[QStringLiteral("activity_id")] = activityId;
+    webEvt[QStringLiteral("activity_id")] = canonicalActivityId;
     webEvt[QStringLiteral("activity_version")] = activityVersion;
     if (!datasetId.isEmpty()) {
         webEvt[QStringLiteral("dataset_id")] = datasetId;
@@ -528,7 +554,7 @@ void TelemetryManager::recordEvent(const QString &eventType,
         "  :event_id, :session_id, :attempt_id, :user_id, :org_id,"
         "  :activity_id, :activity_version, :dataset_id, :dataset_version, :native_level,"
         "  :normalized_difficulty, :runtime_type, :delivery_mode, :platform, :client_version,"
-        "  :event_type, :sequence_number, :occurred_at, :elapsed_ms, :payload_json, :problem_instance_id, :teaching_session_id, 'PENDING'"
+        "  :event_type, :sequence_number, :occurred_at, :elapsed_ms, :payload_json, :problem_instance_id, :teaching_session_id, 'LOCAL_PENDING'"
         ");"
     ));
 
@@ -537,7 +563,7 @@ void TelemetryManager::recordEvent(const QString &eventType,
     q.bindValue(QStringLiteral(":attempt_id"), m_attemptId);
     q.bindValue(QStringLiteral(":user_id"), m_userId);
     q.bindValue(QStringLiteral(":org_id"), m_organizationId);
-    q.bindValue(QStringLiteral(":activity_id"), activityId);
+    q.bindValue(QStringLiteral(":activity_id"), canonicalActivityId);
     q.bindValue(QStringLiteral(":activity_version"), activityVersion);
     q.bindValue(QStringLiteral(":dataset_id"), datasetId);
     q.bindValue(QStringLiteral(":dataset_version"), datasetVersion);

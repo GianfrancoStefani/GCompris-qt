@@ -320,11 +320,29 @@ void WorkstationManager::loadConfiguration()
         m_backendUrl = obj.value(QStringLiteral("backend_url")).toString();
     }
     if (obj.contains(QStringLiteral("offline_allowance_hours"))) {
-        m_offlineAllowanceHours = obj.value(QStringLiteral("offline_allowance_hours")).toInt(72);
+        // Canonical 72h offline authorization cap preserved (never extended by Hub)
+        int cfgHours = obj.value(QStringLiteral("offline_allowance_hours")).toInt(72);
+        m_offlineAllowanceHours = (cfgHours > 0 && cfgHours <= 72) ? cfgHours : 72;
     }
     if (obj.contains(QStringLiteral("last_online_timestamp"))) {
         m_lastOnlineTimestamp = QDateTime::fromString(obj.value(QStringLiteral("last_online_timestamp")).toString(), Qt::ISODate);
     }
+
+    // Optional Classroom Hub LAN pairing config (token always migrated to SecureStorage)
+    QString hubUrl = obj.value(QStringLiteral("hub_url")).toString();
+    QString hubSpkiPin = obj.value(QStringLiteral("hub_spki_pin")).toString();
+    QString hubToken;
+    if (obj.contains(QStringLiteral("hub_access_token")) && !obj.value(QStringLiteral("hub_access_token")).toString().isEmpty()) {
+        hubToken = obj.value(QStringLiteral("hub_access_token")).toString();
+        SecureStorage::storeSecret(QStringLiteral("kids4edu"), QStringLiteral("hub_access_token"), hubToken);
+        migratedToken = true;
+    } else {
+        hubToken = SecureStorage::getSecret(QStringLiteral("kids4edu"), QStringLiteral("hub_access_token"));
+    }
+    if (!hubUrl.isEmpty() && !hubToken.isEmpty()) {
+        SyncAgent::getInstance()->setHubEndpoint(hubUrl, hubToken, hubSpkiPin);
+    }
+
     Q_EMIT enrollmentChanged();
 
     if (migratedToken) {
